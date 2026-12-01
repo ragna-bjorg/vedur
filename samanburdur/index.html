@@ -758,8 +758,11 @@ function scoreRainDaily(mmTotal) {
 /* ------------------------------------------------------------------- fetch */
 async function fetchJson(url, tries = 3) {
     for (let i = 0; i < tries; i++) {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 12000);   // annars bíður síðan endalaust
         try {
-            const res = await fetch(url);
+            const res = await fetch(url, { signal: ctrl.signal });
+            clearTimeout(timer);
             if (res.status === 429) {           // rate limited — back off
                 await new Promise(r => setTimeout(r, 4000 * (i + 1)));
                 continue;
@@ -767,6 +770,9 @@ async function fetchJson(url, tries = 3) {
             if (!res.ok) throw new Error('API skilaði ' + res.status);
             return await res.json();
         } catch (err) {
+            clearTimeout(timer);
+            // Ef þjónninn svarar alls ekki er tilgangslaust að bíða þrisvar.
+            if (err && err.name === 'AbortError') throw new Error('Ambient Weather svarar ekki núna');
             if (i === tries - 1) throw err;
             await new Promise(r => setTimeout(r, 2500 * (i + 1)));
         }
