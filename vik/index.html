@@ -318,52 +318,21 @@
             margin-bottom: 1rem;
         }
 
-        .wind-compass {
-            width: 76px;
-            height: 76px;
-            border-radius: 50%;
-            border: 2px solid var(--border);
-            position: relative;
+        .wind-dial {
+            width: 124px;
+            height: 124px;
             flex-shrink: 0;
-            background: var(--card);
-        }
-
-        .wind-compass .arrow {
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            width: 3px;
-            height: 30px;
-            background: var(--accent);
-            border-radius: 2px;
-            transform-origin: center bottom;
-            transform: translate(-50%, -100%) rotate(0deg);
-            transition: transform 1s ease;
-        }
-
-        .wind-compass .arrow::after {
-            content: '';
-            position: absolute;
-            top: -5px;
-            left: 50%;
-            transform: translateX(-50%);
-            border-left: 5px solid transparent;
-            border-right: 5px solid transparent;
-            border-bottom: 9px solid var(--accent);
-        }
-
-        .wind-compass .dir-label {
-            position: absolute;
+            display: block;
             font-family: 'Gantari', sans-serif;
-            font-size: 0.5rem;
-            color: var(--text-dim);
-            letter-spacing: 0.05em;
+            overflow: visible;
         }
 
-        .wind-compass .dir-n { top: 4px; left: 50%; transform: translateX(-50%); }
-        .wind-compass .dir-s { bottom: 4px; left: 50%; transform: translateX(-50%); }
-        .wind-compass .dir-e { right: 6px; top: 50%; transform: translateY(-50%); }
-        .wind-compass .dir-w { left: 6px; top: 50%; transform: translateY(-50%); }
+        .wind-from {
+            font-size: 0.65rem;
+            letter-spacing: 0.16em;
+            text-transform: uppercase;
+            color: var(--text-dim);
+        }
 
         .wind-speed-big {
             font-size: 2.2rem;
@@ -1415,6 +1384,30 @@
         return inHg.toFixed(2) + ' inHg';
     }
 
+    /* Vindskífa: örin situr á hringnum þar sem vindurinn kemur úr og bendir
+       inn að miðju, hraðinn stendur í miðjunni. */
+    function windDial(dir, mph) {
+        const has = typeof dir === 'number';
+        let ticks = '';
+        for (let i = 0; i < 72; i++) {
+            const major = i % 18 === 0, mid = i % 9 === 0;
+            ticks += `<line x1="60" y1="${major ? 12 : 14}" x2="60" y2="${major ? 20 : (mid ? 19 : 17.5)}" ` +
+                     `stroke="${major ? '#4A3524' : '#8A6844'}" stroke-width="${major ? 1.6 : 1}" ` +
+                     `stroke-opacity="${major ? 1 : (mid ? 0.7 : 0.4)}" transform="rotate(${i * 5} 60 60)"/>`;
+        }
+        const letters = [['N', 60, 31], ['A', 91, 63], ['S', 60, 95], ['V', 29, 63]]
+            .map(([t, x, y]) => `<text x="${x}" y="${y}" text-anchor="middle" font-size="8" fill="#8A6844" letter-spacing="0.5">${t}</text>`).join('');
+        const speed = typeof mph === 'number' ? mphToMs(mph).toFixed(1) : '—';
+        const label = has ? `Vindur úr ${degToCompass(dir)}, ${speed} metrar á sekúndu` : `Vindur ${speed} metrar á sekúndu`;
+        return `<svg class="wind-dial" viewBox="0 0 120 120" role="img" aria-label="${label}">
+            <circle cx="60" cy="60" r="53" fill="#FFFFFF" stroke="#D8B077" stroke-width="2.5"/>
+            ${ticks}${letters}
+            ${has ? `<path d="M60 19 L52.5 0.5 L60 5.5 L67.5 0.5 Z" fill="#4A3524" transform="rotate(${dir} 60 60)"/>` : ''}
+            <text x="60" y="66" text-anchor="middle" font-size="${speed.length >= 4 ? 19 : 23}" font-weight="700" fill="#4A3524">${speed}</text>
+            <text x="60" y="78" text-anchor="middle" font-size="8.5" fill="#8A6844">m/s</text>
+        </svg>`;
+    }
+
     function degToCompass(deg) {
         if (deg == null) return '—';
         const dirs = ['N', 'NNA', 'NA', 'ANA', 'A', 'ASA', 'SA', 'SSA',
@@ -1766,16 +1759,11 @@
                 <div class="card">
                     <div class="card-header">Vindur</div>
                     <div class="wind-display">
-                        <div class="wind-compass">
-                            <span class="dir-label dir-n">N</span>
-                            <span class="dir-label dir-s">S</span>
-                            <span class="dir-label dir-e">A</span>
-                            <span class="dir-label dir-w">V</span>
-                            <div class="arrow" style="transform: translate(-50%, -100%) rotate(${d.winddir || 0}deg)"></div>
-                        </div>
+                        ${windDial(d.winddir, d.windspeedmph)}
                         <div>
-                            <div class="wind-speed-big">${convertWind(d.windspeedmph)}</div>
-                            <div class="wind-dir-text">${degToCompass(d.winddir)} (${d.winddir || '—'}°)</div>
+                            <div class="wind-from">Blæs úr</div>
+                            <div class="wind-speed-big">${degToCompass(d.winddir)}</div>
+                            <div class="wind-dir-text">${typeof d.winddir === 'number' ? d.winddir + '°' : '—'}</div>
                         </div>
                     </div>
                     <div class="metric-row">
