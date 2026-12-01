@@ -1975,7 +1975,11 @@
             if (cached && cached.device && cached.device.lastData) {
                 renderDashboard(cached.device);
                 const when = new Date(cached.device.lastData.dateutc || cached.at);
-                const stamp = when.toLocaleString('is-IS', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Atlantic/Reykjavik' });
+                // Sett saman í höndunum: ekki allir vafrar kunna íslenskt dagsetningarsnið.
+                // Ísland er á UTC allt árið.
+                const man = ['jan.', 'feb.', 'mars', 'apr.', 'maí', 'júní', 'júlí', 'ágú.', 'sep.', 'okt.', 'nóv.', 'des.'];
+                const stamp = `${when.getUTCDate()}. ${man[when.getUTCMonth()]} kl. ` +
+                    `${String(when.getUTCHours()).padStart(2, '0')}:${String(when.getUTCMinutes()).padStart(2, '0')}`;
                 document.getElementById('app').insertAdjacentHTML('afterbegin',
                     `<div class="stale-note">${err.message}. Sýni síðustu mælingar, frá ${stamp}. Reyni aftur eftir mínútu.</div>`);
                 if (!macAddress) macAddress = cached.device.macAddress;
