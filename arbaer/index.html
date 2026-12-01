@@ -467,6 +467,19 @@
         }
 
         /* History section */
+        .stale-note {
+            max-width: 1400px;
+            margin: 0 auto 0.6rem;
+            padding: 0.7rem 1rem;
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-left: 3px solid var(--warm);
+            border-radius: 4px;
+            font-size: 0.82rem;
+            color: var(--text);
+            text-align: center;
+        }
+
         /* Staðan núna og vefmyndavél: hlið við hlið á breiðum skjá, annars staflað. */
         .now-wrap {
             max-width: 1400px;
@@ -1872,7 +1885,19 @@
     // ============================================================
     async function fetchWithRetry(url, retries = 3, delayMs = 5000) {
         for (let i = 0; i < retries; i++) {
-            const res = await fetch(url);
+            // Án tímamarka bíður síðan endalaust ef þjónn Ambient Weather svarar ekki.
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 12000);
+            let res;
+            try {
+                res = await fetch(url, { signal: ctrl.signal });
+            } catch (e) {
+                throw new Error(e && e.name === 'AbortError'
+                    ? 'Ambient Weather svarar ekki núna'
+                    : 'Náði ekki sambandi við Ambient Weather');
+            } finally {
+                clearTimeout(timer);
+            }
             if (res.status === 429) {
                 // Rate limited — wait and retry
                 console.log(`Takmörkun (429), reyni aftur eftir ${delayMs / 1000}s...`);
@@ -1895,6 +1920,7 @@
     let historyData = null;
 
     let modelPressure = null;
+    const LAST_KEY = 'vedur:sidast:' + CONFIG.API_KEY.slice(0, 8);
 
     async function fetchModelPressure(lat, lon) {
         try {
@@ -1929,6 +1955,9 @@
             const device = devices[0];
             renderDashboard(device);
 
+            // Geyma síðustu mælingar, til að sýna ef þjónustan liggur niðri næst.
+            try { localStorage.setItem(LAST_KEY, JSON.stringify({ at: Date.now(), device })); } catch (e) { /* geymist þá ekki */ }
+
             macAddress = device.macAddress;
 
             // Store coordinates for forecast comparison
@@ -1952,6 +1981,27 @@
             setTimeout(fetchHistory, 2000);
 
         } catch (err) {
+            // Þjónustan svarar ekki: sýna síðustu mælingar sem þessi vafri sá,
+            // greinilega merktar sem gamlar, og reyna aftur eftir mínútu.
+            let cached = null;
+            try { cached = JSON.parse(localStorage.getItem(LAST_KEY) || 'null'); } catch (e) { cached = null; }
+            if (cached && cached.device && cached.device.lastData) {
+                renderDashboard(cached.device);
+                const when = new Date(cached.device.lastData.dateutc || cached.at);
+                const stamp = when.toLocaleString('is-IS', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Atlantic/Reykjavik' });
+                document.getElementById('app').insertAdjacentHTML('afterbegin',
+                    `<div class="stale-note">${err.message}. Sýni síðustu mælingar, frá ${stamp}. Reyni aftur eftir mínútu.</div>`);
+                if (!macAddress) macAddress = cached.device.macAddress;
+                const c = cached.device.info && cached.device.info.coords && cached.device.info.coords.coords;
+                if (c && !stationLat) {
+                    stationLat = parseFloat(c.lat.toFixed(2));
+                    stationLon = parseFloat(c.lon.toFixed(2));
+                    fetchForecast(stationLat, stationLon);   // spáin kemur frá Open-Meteo og virkar áfram
+                }
+                setTimeout(fetchWeather, 60000);
+                return;
+            }
+
             const app = document.getElementById('app');
             const retrySeconds = 30;
             app.innerHTML = `
